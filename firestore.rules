@@ -1,0 +1,200 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+
+    function isBootstrappedAdminEmail() {
+      return isSignedIn() &&
+        request.auth.token.email == 'samiadnanan0000@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdminEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdminUser(data) {
+      return data.email is string && data.email.size() >= 5 && data.email.size() <= 200 &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidProduct(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.category in ['women', 'men', 'bags', 'accessories'] &&
+        (data.price is int || data.price is float) && data.price > 0 && data.price <= 1000000 &&
+        data.discountPercent is int && data.discountPercent >= 0 && data.discountPercent <= 90 &&
+        data.stockQuantity is int && data.stockQuantity >= 0 && data.stockQuantity <= 100000 &&
+        data.sizes is list && data.sizes.size() <= 10 &&
+        (data.sizes.size() == 0 || data.sizes[0] is string) &&
+        data.imageKey is string && data.imageKey.size() <= 60 &&
+        (!('customImageUri' in data) || (data.customImageUri is string && data.customImageUri.size() <= 600)) &&
+        data.featured is bool &&
+        data.active is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPromotionAd(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.subtitle is string && data.subtitle.size() <= 300 &&
+        data.badgeText is string && data.badgeText.size() <= 40 &&
+        data.discountPercent is int && data.discountPercent >= 0 && data.discountPercent <= 90 &&
+        data.targetCategory in ['all', 'women', 'men', 'bags', 'accessories'] &&
+        data.bannerStyle in ['sage', 'terracotta', 'sand', 'charcoal'] &&
+        data.active is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 30 &&
+        data.address is string && data.address.size() >= 5 && data.address.size() <= 400 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 20 &&
+        data.items[0] is map &&
+        (data.totalAmount is int || data.totalAmount is float) && data.totalAmount > 0 && data.totalAmount <= 10000000 &&
+        data.status in ['pending', 'preparing', 'shipped', 'delivered', 'cancelled'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Admin Registry (for the separate Admin App) ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(adminUid) &&
+        request.auth.uid == adminUid &&
+        isBootstrappedAdminEmail() &&
+        incoming().keys().hasAll(['email', 'createdAt']) &&
+        incoming().keys().hasOnly(['email', 'displayName', 'createdAt']) &&
+        isValidAdminUser(incoming());
+      allow update, delete: if isAdmin();
+    }
+
+    // --- Products & Real-Time Inventory ---
+    match /products/{productId} {
+      allow get: if isSignedIn() && isValidId(productId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(productId) &&
+        isAdmin() &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll([
+          'name', 'description', 'category', 'price', 'discountPercent',
+          'stockQuantity', 'sizes', 'imageKey', 'featured', 'active',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'name', 'description', 'category', 'price', 'discountPercent',
+          'stockQuantity', 'sizes', 'imageKey', 'customImageUri',
+          'featured', 'active', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidProduct(incoming());
+      allow update: if isSignedIn() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Admin full catalog/stock edits (from separate Admin App)
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'description', 'category', 'price', 'discountPercent',
+            'stockQuantity', 'sizes', 'imageKey', 'customImageUri',
+            'featured', 'active', 'updatedAt'
+          ])) ||
+          // Customer atomic checkout stock decrement only
+          (existing().active == true &&
+            incoming().stockQuantity < existing().stockQuantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['stockQuantity', 'updatedAt']))
+        );
+      allow delete: if isSignedIn() && isValidId(productId) && isAdmin();
+    }
+
+    // --- Promotional Ads & Banners ---
+    match /ads/{adId} {
+      allow get: if isSignedIn() && isValidId(adId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(adId) &&
+        isAdmin() &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll([
+          'title', 'subtitle', 'badgeText', 'discountPercent',
+          'targetCategory', 'bannerStyle', 'active',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'title', 'subtitle', 'badgeText', 'discountPercent',
+          'targetCategory', 'bannerStyle', 'active',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidPromotionAd(incoming());
+      allow update: if isSignedIn() &&
+        isValidId(adId) &&
+        isAdmin() &&
+        isValidPromotionAd(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'badgeText', 'discountPercent',
+          'targetCategory', 'bannerStyle', 'active', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidId(adId) && isAdmin();
+    }
+
+    // --- Customer Orders ---
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().keys().hasAll([
+          'userId', 'customerName', 'phone', 'address',
+          'items', 'totalAmount', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'customerName', 'phone', 'address', 'notes',
+          'items', 'totalAmount', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidOrder(incoming());
+      allow update: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isSignedIn() && isValidId(orderId) && isAdmin();
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "دار الأناقة",
+  "description": "تطبيق العملاء المستقل لمتجر أزياء دار الأناقة — تصفح العروض والأصناف المتوفرة وإتمام الطلبات لحظياً",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

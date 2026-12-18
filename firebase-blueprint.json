@@ -1,0 +1,248 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized store administrator entry keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Admin email address."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Admin display name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Fashion, clothing, or accessory product in the store inventory.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Arabic product title."
+        },
+        "description": {
+          "type": "string",
+          "description": "Product details and fabric/style notes."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["women", "men", "bags", "accessories"],
+          "description": "Product category key."
+        },
+        "price": {
+          "type": "number",
+          "description": "Current selling price."
+        },
+        "discountPercent": {
+          "type": "integer",
+          "description": "Percentage discount from 0 to 90."
+        },
+        "stockQuantity": {
+          "type": "integer",
+          "description": "Available units in stock."
+        },
+        "sizes": {
+          "type": "array",
+          "description": "Available sizes (up to 10)."
+        },
+        "imageKey": {
+          "type": "string",
+          "description": "Bundled visual asset key for the product."
+        },
+        "customImageUri": {
+          "type": "string",
+          "description": "Optional locally selected Photo Picker image URI."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether the product is highlighted on the storefront."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the product is visible to customers."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Admin UID who created the product."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "category",
+        "price",
+        "discountPercent",
+        "stockQuantity",
+        "sizes",
+        "imageKey",
+        "featured",
+        "active",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PromotionAd": {
+      "title": "PromotionAd",
+      "description": "Promotional banner/ad created by store administration.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Ad headline displayed to shoppers."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Promotional offer summary."
+        },
+        "badgeText": {
+          "type": "string",
+          "description": "Short offer pill label (e.g. خصم 25%)."
+        },
+        "discountPercent": {
+          "type": "integer",
+          "description": "Promoted discount percentage from 0 to 90."
+        },
+        "targetCategory": {
+          "type": "string",
+          "enum": ["all", "women", "men", "bags", "accessories"],
+          "description": "Category linked to this ad."
+        },
+        "bannerStyle": {
+          "type": "string",
+          "enum": ["sage", "terracotta", "sand", "charcoal"],
+          "description": "Calm editorial color palette key for the banner."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the ad is currently live for customers."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Admin UID who published the ad."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "subtitle",
+        "badgeText",
+        "discountPercent",
+        "targetCategory",
+        "bannerStyle",
+        "active",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer purchase order with line items and fulfillment status.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated customer UID."
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Recipient full name."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Contact phone number."
+        },
+        "address": {
+          "type": "string",
+          "description": "Delivery address."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional delivery notes."
+        },
+        "items": {
+          "type": "array",
+          "description": "Ordered line items (1 to 20)."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total order price."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "preparing", "shipped", "delivered", "cancelled"],
+          "description": "Order fulfillment status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "customerName",
+        "phone",
+        "address",
+        "items",
+        "totalAmount",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Store administrators registry."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Fashion & accessories catalog and real-time stock quantities."
+    },
+    "/ads/{adId}": {
+      "schema": { "$ref": "#/entities/PromotionAd" },
+      "description": "Promotional ads and banners managed by admins."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders isolated per customer and managed by admins."
+    }
+  }
+}
