@@ -49,13 +49,14 @@ jobs:
             exit 1
           fi
 
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-36.1" "build-tools;36.0.0" || true
           if [ ! -d "$SDK_DIR/platforms/android-36.1" ]; then
-            "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" || true
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --install "platform-tools" "platforms;android-36.1" "build-tools;36.0.0" || true
+            if [ ! -d "$SDK_DIR/platforms/android-36.1" ]; then
+              "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
+            fi
           fi
-          echo "### Installed Android SDK Platforms" >> "$GITHUB_STEP_SUMMARY"
-          ls -1 "$SDK_DIR/platforms" >> "$GITHUB_STEP_SUMMARY" || true
+          echo "### Android SDK Ready (36.1)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -75,8 +76,9 @@ jobs:
           fi
           if [ ! -f app/google-services.json ]; then
             {
-              echo "### ❌ Missing File: app/google-services.json"
-              echo "Please commit \`app/google-services.json\` or add a repository secret named \`GOOGLE_SERVICES_JSON\`."
+              echo "### ❌ ملف Firebase مفقود: app/google-services.json"
+              echo "أضف السر \`GOOGLE_SERVICES_JSON\` في: **Settings → Secrets and variables → Actions**"
+              echo "ثم أعد تشغيل البناء (Re-run jobs)."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "ERROR: app/google-services.json is missing in this repository!"
             exit 1
