@@ -50,21 +50,38 @@ jobs:
           fi
 
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-36.1" "build-tools;36.0.0" || \
-            "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-          ls -la "$SDK_DIR/platforms"
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36.1" "build-tools;36.0.0" || true
+          if [ ! -d "$SDK_DIR/platforms/android-36.1" ]; then
+            "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" || true
+          fi
+          echo "### Installed Android SDK Platforms" >> "$GITHUB_STEP_SUMMARY"
+          ls -1 "$SDK_DIR/platforms" >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
 
-      - name: Prepare environment file
+      - name: Prepare environment and Firebase config
         shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+          if [ ! -f app/google-services.json ]; then
+            {
+              echo "### ❌ Missing File: app/google-services.json"
+              echo "Please commit \`app/google-services.json\` or add a repository secret named \`GOOGLE_SERVICES_JSON\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "ERROR: app/google-services.json is missing in this repository!"
+            exit 1
+          fi
+          echo "app/google-services.json verified ($(wc -c < app/google-services.json) bytes)."
 
       - name: Prepare debug signing keystore
         shell: bash
@@ -87,13 +104,39 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-          ls -lh debug.keystore
+          keytool -list -keystore debug.keystore -alias androiddebugkey -storepass android >/dev/null
+          echo "debug.keystore verified."
 
       - name: Build Debug APK
         shell: bash
         run: |
+          set -o pipefail
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          ./gradlew :app:assembleDebug \
+            --no-daemon \
+            --no-configuration-cache \
+            --stacktrace 2>&1 | tee gradle-build.log
+
+      - name: Report Gradle error summary on failure
+        if: failure() && hashFiles('gradle-build.log') != ''
+        shell: bash
+        run: |
+          {
+            echo "### ❌ Gradle Build Failure Details"
+            echo '```text'
+            grep -nE "^FAILURE:|^\\* What went wrong:|> Task .* FAILED|^e: |^ERROR:|Unresolved reference|Could not resolve|Failed to install|Exception|Caused by:" gradle-build.log | head -n 60 || true
+            echo "--- TAIL ---"
+            tail -n 45 gradle-build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Gradle error log on failure
+        if: failure() && hashFiles('gradle-build.log') != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: gradle-build-error-log
+          path: gradle-build.log
+          retention-days: 7
 
       - name: Prepare named APK output
         shell: bash
